@@ -1,0 +1,35 @@
+{
+  "name": "jackbox-ai-player",
+  "version": "1.0.0",
+  "description": "AI-powered NPC player for Jackbox Games using Playwright and multiple AI providers",
+  "main": "ai-player.js",
+  "scripts": {
+    "start": "node ai-player.js",
+    "start:gemini": "node ai-player.js --provider=gemini",
+    "start:claude": "node ai-player.js --provider=claude",
+    "start:openai": "node ai-player.js --provider=openai",
+    "start:select": "node ai-player.js --mode=select",
+    "test": "node test-provider.js",
+    "test:gemini": "node test-provider.js gemini",
+    "test:claude": "node test-provider.js claude",
+    "test:openai": "node test-provider.js openai",
+    "install-browsers": "npx playwright install chromium"
+  },
+  "keywords": [
+    "jackbox",
+    "quiplash",
+    "ai",
+    "automation",
+    "playwright",
+    "gemini",
+    "claude",
+    "openai"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "dotenv": "^17.2.3",
+    "playwright": "^1.48.0"
+  }
+}
