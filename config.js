@@ -18,7 +18,7 @@ module.exports = {
   PROVIDER: process.env.PROVIDER || 'gemini', // "gemini" | "claude" | "openai"
 
   // Model configurations - BEST AVAILABLE (cost doesn't matter)
-  GEMINI_MODEL: 'gemini-2.0-flash',             // Gemini 2.5 Flash (fast, no thinking overhead)
+  GEMINI_MODEL: 'gemini-3-pro-preview',         // Gemini 3 Pro (thinking model)
   OPENAI_MODEL: 'gpt-4o',                       // GPT-4 Omni (best for creative tasks)
   CLAUDE_MODEL: 'claude-opus-4-20250514',       // Opus 4 (most sophisticated, best humor)
 
@@ -33,8 +33,11 @@ module.exports = {
   // AI GENERATION PARAMETERS
   // ============================================================================
   TEMPERATURE: 1.0,        // Max creativity for Claude (0-1), high for others (0-2)
-  MAX_TOKENS: 100,         // Keep it concise - brevity is funnier
+  MAX_TOKENS: 10000,         // Short answers are funnier (Quiplash answers are 5-20 words)
   TOP_P: 0.92,             // Nucleus sampling - filters nonsensical tokens
+
+  // Gemini Thinking Model Settings
+  THINKING_MAX_TOKENS: 800,  // Limit thinking budget for faster responses
 
   // OpenAI-specific parameters (ignored by other providers)
   PRESENCE_PENALTY: 0.4,   // Encourages novel word choices

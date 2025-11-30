@@ -9,6 +9,7 @@
     "start:claude": "node ai-player.js --provider=claude",
     "start:openai": "node ai-player.js --provider=openai",
     "start:select": "node ai-player.js --mode=select",
+    "capture": "node capture-mode.js",
     "test": "node test-provider.js",
     "test:gemini": "node test-provider.js gemini",
     "test:claude": "node test-provider.js claude",

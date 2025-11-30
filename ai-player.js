@@ -246,33 +246,70 @@ async function joinRoom(page, roomCode, playerName) {
 }
 
 // ============================================================================
+// TIMEOUT WRAPPER
+// ============================================================================
+function withTimeout(promise, timeoutMs, providerName) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`${providerName} timed out after ${timeoutMs/1000}s`)), timeoutMs)
+    )
+  ]);
+}
+
+// ============================================================================
 // PARALLEL AI GENERATION (for select mode)
 // ============================================================================
 async function generateAllAnswers(prompt, isThriplashRound = false) {
   const mode = isThriplashRound ? 'THRIPLASH' : 'standard';
-  console.log(`[MULTI-AI] Generating ${mode} answers from all providers...\n`);
+  const TIMEOUT_MS = 38000; // 38 seconds
+  console.log(`[MULTI-AI] Generating ${mode} answers from all providers (38s timeout)...\n`);
 
-  // Generate from all three providers in parallel
+  // Generate from all three providers in parallel with timeout
   const results = await Promise.allSettled([
-    generateAIResponse('gemini', prompt, config, isThriplashRound).then(answer => ({ provider: 'Gemini', answer })),
-    generateAIResponse('claude', prompt, config, isThriplashRound).then(answer => ({ provider: 'Claude', answer })),
-    generateAIResponse('openai', prompt, config, isThriplashRound).then(answer => ({ provider: 'OpenAI', answer })),
+    withTimeout(
+      generateAIResponse('gemini', prompt, config, isThriplashRound).then(answer => ({ provider: 'Gemini', answer })),
+      TIMEOUT_MS,
+      'Gemini'
+    ),
+    withTimeout(
+      generateAIResponse('claude', prompt, config, isThriplashRound).then(answer => ({ provider: 'Claude', answer })),
+      TIMEOUT_MS,
+      'Claude'
+    ),
+    withTimeout(
+      generateAIResponse('openai', prompt, config, isThriplashRound).then(answer => ({ provider: 'OpenAI', answer })),
+      TIMEOUT_MS,
+      'OpenAI'
+    ),
   ]);
 
-  // Extract successful responses and handle failures
-  const answers = results.map((result, index) => {
+  // Extract successful responses and handle failures/timeouts
+  const answers = [];
+  const providers = ['Gemini', 'Claude', 'OpenAI'];
+
+  results.forEach((result, index) => {
     if (result.status === 'fulfilled') {
       const { provider, answer } = result.value;
       console.log(`[${provider}] ${answer}`);
-      return { provider, answer };
+      answers.push({ provider, answer });
     } else {
-      const providers = ['Gemini', 'Claude', 'OpenAI'];
-      console.error(`[${providers[index]}] ERROR: ${result.reason.message}`);
-      return { provider: providers[index], answer: `[Error: ${result.reason.message}]` };
+      const errorMsg = result.reason.message;
+      if (errorMsg.includes('timed out')) {
+        console.log(`[${providers[index]}] ⏱️  Timed out (skipping)`);
+      } else {
+        console.error(`[${providers[index]}] ❌ ERROR: ${errorMsg}`);
+      }
     }
   });
 
-  console.log('');
+  // If no answers came back, use a fallback
+  if (answers.length === 0) {
+    console.log('[FALLBACK] All AIs failed/timed out, using safety quip');
+    answers.push({ provider: 'Safety', answer: 'Gary' });
+  }
+
+  console.log(`\n[MULTI-AI] Got ${answers.length}/3 answers\n`);
   return answers;
 }
 
@@ -451,6 +488,14 @@ async function gameLoop(page, provider, mode) {
       const prompt = await extractPrompt(page);
 
       if (prompt && prompt !== lastSeenPrompt) {
+        // Check if this is a voting/results screen
+        const isVoting = await isVotingOrResultsScreen(page);
+        if (isVoting) {
+          console.log('[VOTING] Skipping voting/results screen...');
+          await page.waitForTimeout(config.POLL_INTERVAL_MS);
+          continue;
+        }
+
         // New prompt detected!
         isProcessing = true;
         lastSeenPrompt = prompt;
@@ -472,9 +517,23 @@ async function gameLoop(page, provider, mode) {
           answer = await showSelectionOverlay(page, prompt, allAnswers, thriplash);
           console.log('[SELECTED]', answer);
         } else {
-          // Auto mode (single provider)
-          answer = await generateAIResponse(provider, prompt, config, thriplash);
-          console.log('[AI ANSWER]', answer);
+          // Auto mode (single provider) with timeout
+          const TIMEOUT_MS = 38000; // 38 seconds
+          try {
+            answer = await withTimeout(
+              generateAIResponse(provider, prompt, config, thriplash),
+              TIMEOUT_MS,
+              provider
+            );
+            console.log('[AI ANSWER]', answer);
+          } catch (error) {
+            if (error.message.includes('timed out')) {
+              console.log(`[${provider}] ⏱️  Timed out after 38s, using safety quip`);
+              answer = 'Gary';
+            } else {
+              throw error; // Re-throw other errors
+            }
+          }
         }
 
         console.log('');
@@ -541,6 +600,51 @@ async function extractPrompt(page) {
 }
 
 // ============================================================================
+// DETECT VOTING/RESULTS SCREEN
+// ============================================================================
+async function isVotingOrResultsScreen(page) {
+  try {
+    // FIRST: Check if there are visible input fields
+    // If inputs exist, it's NOT a voting screen (even if old voting text is visible)
+    const inputs = await page.$$('#input-text-textarea, input[type="text"]');
+    const visibleInputs = [];
+    for (const input of inputs) {
+      const isVisible = await input.isVisible().catch(() => false);
+      if (isVisible) {
+        visibleInputs.push(input);
+      }
+    }
+
+    if (visibleInputs.length > 0) {
+      // There are visible inputs, so this is a playing screen, not voting
+      return false;
+    }
+
+    // SECOND: No visible inputs, check for voting/waiting text
+    const bodyText = await page.$eval('body', el => el.innerText).catch(() => '');
+
+    const votingIndicators = [
+      'Wait for other players',
+      'You wrote this',
+      'wait for other players',
+      'waiting for',
+      'players to vote'
+    ];
+
+    for (const indicator of votingIndicators) {
+      if (bodyText.includes(indicator)) {
+        return true;
+      }
+    }
+
+    // If no inputs visible, assume voting/waiting
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+// ============================================================================
 // SUBMIT ANSWER
 // ============================================================================
 async function submitAnswer(page, answer) {
@@ -572,14 +676,24 @@ async function submitAnswer(page, answer) {
       await page.type(config.SELECTORS.inputField, answer, { delay: 50 });
     }
 
-    // Wait a moment for UI to update
-    await page.waitForTimeout(500);
+    // Wait for UI to update (longer for Thriplash)
+    const isThriplashRound = textareas.length === 3;
+    await page.waitForTimeout(isThriplashRound ? 1000 : 500);
 
     // Try to click submit button
-    const isThriplashRound = textareas.length === 3;
     try {
+      // Wait for button to appear and become visible
       const submitButton = await page.$(config.SELECTORS.submitButton);
       if (submitButton) {
+        // For Thriplash, wait up to 2 seconds for button to become visible
+        if (isThriplashRound) {
+          try {
+            await submitButton.waitForElementState('visible', { timeout: 2000 });
+          } catch (e) {
+            console.log('[SUBMIT] Button exists but not becoming visible');
+          }
+        }
+
         const isVisible = await submitButton.isVisible();
         console.log(`[SUBMIT] Button found, visible: ${isVisible}, Thriplash: ${isThriplashRound}`);
 
@@ -588,19 +702,33 @@ async function submitAnswer(page, answer) {
           console.log('[SUBMIT] Clicked submit button');
           return;
         }
+
+        // Try JavaScript click as second fallback
+        if (isThriplashRound) {
+          console.log('[SUBMIT] Trying JavaScript click for Thriplash...');
+          try {
+            await submitButton.evaluate(btn => btn.click());
+            console.log('[SUBMIT] JavaScript click succeeded');
+            return;
+          } catch (err) {
+            console.log('[SUBMIT] JavaScript click failed:', err.message);
+          }
+        }
       } else {
         console.log('[SUBMIT] Submit button not found, trying fallback');
       }
     } catch (err) {
-      console.log('[SUBMIT] Error clicking button:', err.message);
+      console.log('[SUBMIT] Error with button:', err.message);
     }
 
-    // Fallback: press Enter on first input
+    // Fallback: press Enter on input
     console.log('[SUBMIT] Using Enter key fallback');
     if (isThriplashRound) {
       await textareas[0].press('Enter');
+      console.log('[SUBMIT] Pressed Enter on first Thriplash input');
     } else {
       await page.press(config.SELECTORS.inputField, 'Enter');
+      console.log('[SUBMIT] Pressed Enter on input field');
     }
 
   } catch (error) {
