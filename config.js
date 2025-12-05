@@ -32,7 +32,7 @@ module.exports = {
   // AI GENERATION PARAMETERS
   // ============================================================================
   TEMPERATURE: 1.0,           // High creativity is essential for humor
-  MAX_TOKENS: 500,            // Keep it tight. Quiplash answers are short.
+  MAX_TOKENS: 10000,          // High limit required for Gemini API compatibility
   TOP_P: 0.95,
 
   // OpenAI-specific parameters (ignored by other providers)
@@ -142,20 +142,28 @@ ADDITIONAL WINNING PATTERNS:
   THRIPLASH_EXAMPLES: `THRIPLASH MODE: You must provide THREE short answers (max 25 chars each).
 Use RHYME, ESCALATION, or narrative flow.
 
+CRITICAL: Output ONLY the 3 answers, one per line. NO numbering, NO intro text, NO labels.
+
 Prompt: "Three Zoom backgrounds nobody's asking for"
-1. My neck
-2. My Back
-3. My... (implied lyric)
+My neck
+My Back
+My... (implied lyric)
 
 Prompt: "Three steps to escaping prison"
-1. Turn into snake
-2. Get in toilet
-3. Cant flush no hands
+Turn into snake
+Get in toilet
+Cant flush no hands
 
 Prompt: "The three things you must do on your wedding day"
-1. Make a vow
-2. Take a bow
-3. Shake a cow
+Make a vow
+Take a bow
+Shake a cow
+
+OUTPUT FORMAT (Thriplash):
+Line 1: First answer
+Line 2: Second answer
+Line 3: Third answer
+NO numbering (1., 2., 3.), NO intro text like "Here are three answers", JUST the three answers.
 
 (Note: If you run out of character space, a cutoff mid-word is funnier than an abbreviation.)`,
 
@@ -174,12 +182,13 @@ INSTRUCTIONS:
 CRITICAL RULES:
 - Max 50 characters preferred.
 - No periods at the end (unless it adds deadpan emphasis).
+- NO QUOTATION MARKS around your answer (unless quoting something specific for effect).
 - If the prompt implies a dirty joke, try an Anti-Humor response.
 - If the prompt is boring, inject specific Brand names or Taboo Collision.
 - BE BOLD. Safe answers lose.
 
 OUTPUT FORMAT:
-Just the answer text. No explanation.`,
+Just the answer text. No explanation. No quotation marks.`,
 
   // ============================================================================
   // SAFETY GUARDRAILS
